@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Black Sheep</title>
+<meta name="robots" content="noindex"><meta property="og:title" content="Black Sheep: you have been challenged"><meta property="og:description" content="Seven letters, five words, 90 seconds. The rarer the word, the more it scores.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+@font-face{font-family:Fredoka;src:url(fredoka.woff2) format("woff2");font-weight:300 700;font-display:swap}
+:root{color-scheme:light dark;--sky:light-dark(#bfe9ff,#15233f);--grass:light-dark(#7ccf4f,#24542f);--grass2:light-dark(#5fb53a,#1b4326);--ink:light-dark(#16181d,#f4f6ee);--card:light-dark(#fff,#1d2a2a);--soft:light-dark(#eaf5e1,#2d3d3b);--line:light-dark(#cfe0c4,#47595a);--dim:light-dark(#4d5a4a,#b5c4b8);
+--pink:light-dark(#e6256f,#ff74a8);--onpink:light-dark(#fff,#2a0716);--orb:light-dark(#fff3a3,#f4efcf);--btn:light-dark(#16181d,#f4f6ee);--onbtn:light-dark(#fff,#16181d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{height:100%;-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100%;background:var(--grass);color:var(--ink);font:500 16px/1.4 Fredoka,"Arial Rounded MT Bold",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,p,ol{margin:0;padding:0}h1,h2,h3{line-height:1.05;font-weight:700}
+button,input{font:inherit;color:inherit}button{background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--pink);outline-offset:2px}[hidden]{display:none!important}svg{display:block}
+.btn{min-height:50px;padding:0 20px;border-radius:25px;background:var(--btn);color:var(--onbtn);font-weight:600;font-size:18px}.btn.alt{background:var(--soft);color:var(--ink)}.btn.go{background:var(--pink);color:var(--onpink)}.btn:disabled{opacity:.45;cursor:default}
+.btn:active,.ltr:active{translate:0 2px}
+
+/* home */
+.poster{position:relative;overflow:hidden;background:var(--sky);text-align:center;padding:calc(30px + env(safe-area-inset-top)) 16px 0}
+.poster .orb{position:absolute;width:120px;height:120px;border-radius:50%;background:var(--orb);right:7%;top:calc(26px + env(safe-area-inset-top))}
+.poster h1{position:relative;font-size:clamp(52px,14vw,100px);letter-spacing:-.02em}.poster p{position:relative;font-size:19px;margin:6px auto 0;max-width:26ch}
+.hills{position:relative;margin:0 -16px;height:clamp(190px,36vw,270px)}.hills>svg.h{position:absolute;inset:0;width:100%;height:100%}
+.herd{position:absolute;left:50%;translate:-50% 0;bottom:4px;width:min(96%,760px);display:flex;align-items:flex-end;justify-content:center}
+.herd svg{flex:1 1 0;width:0;height:auto;margin:0 -1.500%}.herd svg:nth-child(3){flex-grow:1.600;z-index:1}
+.wrap{max-width:960px;margin:auto;padding:16px 16px calc(40px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.card{background:var(--card);border-radius:26px;padding:20px}.card h2{font-size:25px}.card h3{font-size:20px}.card p{color:var(--dim)}.card .btn{width:100%;margin-top:12px}
+.week{display:flex;gap:4px;margin-top:12px}.week span{flex:1;text-align:center;font-size:14px;color:var(--dim)}.week svg{width:100%;max-width:46px;margin:auto}.week .no svg{opacity:.22}.week .now{color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.wool{display:grid;gap:8px;margin-top:12px}.wool div{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:center;line-height:1.2}.wool svg{width:52px}.wool b{font-size:20px}
+.fr{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line)}.fr:first-of-type{margin-top:8px}
+@media(max-width:1000px){.poster .orb{width:84px;height:84px;right:3%}}
+@media(max-width:720px){.poster .orb{width:74px;height:74px;top:calc(136px + env(safe-area-inset-top));right:9%}.wrap{grid-template-columns:minmax(0,1fr)}}
+
+/* play */
+#clock{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;min-width:58px;text-align:center;border-radius:14px;padding:2px 8px;margin-right:4px}#clock.low{background:var(--pink);color:var(--onpink)}
+#play{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+.bar{background:var(--sky);display:flex;align-items:center;gap:6px;padding:calc(4px + env(safe-area-inset-top)) max(8px,calc(50vw - 300px)) 4px;min-height:50px}.bar h2{flex:1;font-size:20px}.ico{width:44px;height:44px;display:grid;place-items:center}.ico svg{width:24px}
+.field{background:linear-gradient(var(--sky) 38%,var(--grass) 38%);padding:0 max(8px,calc(50vw - 300px))}
+.flock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.flock button{position:relative;display:grid;justify-items:center;padding:2px 0 8px;font-weight:600;min-height:92px;align-content:end}
+.flock svg{width:min(100%,92px)}.flock .none svg{opacity:.28}.flock .none span{font-weight:700}#open b{color:var(--ink);letter-spacing:.12em}.flock span{font-size:clamp(13px,3.800vw,18px);line-height:1.2;white-space:nowrap}
+.flock .long span{font-size:clamp(13px,3.100vw,17px);letter-spacing:-.03em}
+.flock .pop svg{animation:hop .3s ease-out}@keyframes hop{0%{translate:0 -26px}60%{translate:0 4px}}
+.tip{text-align:center;padding:2px 12px 8px;font-size:15px;min-height:30px;line-height:1.25}
+.desk{flex:1;background:var(--card);border-radius:26px 26px 0 0;padding:12px max(12px,calc(50vw - 300px)) max(12px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+.pen{flex:1;min-height:92px;max-height:32vh;overflow-y:auto;align-content:start;display:flex;flex-wrap:wrap;gap:6px;padding:2px}
+.pen button{min-height:38px;padding:0 12px;border-radius:19px;background:var(--soft);font-size:16px}.pen button[aria-pressed=true]{background:var(--btn);color:var(--onbtn)}.pen .gold{box-shadow:inset 0 0 0 2.500px var(--pink)}
+.pen p{color:var(--dim);width:100%;text-align:center;padding:18px 10px}
+.count{display:flex;justify-content:space-between;align-items:center;font-size:15px;color:var(--dim)}
+.type{height:46px;display:grid;place-items:center;font-size:30px;font-weight:700;letter-spacing:.04em;border-bottom:3px solid var(--line);position:relative}
+.type:empty::before{content:"Type or tap";font-size:18px;font-weight:500;color:var(--dim);letter-spacing:0}
+.say{min-height:22px;text-align:center;font-weight:600;font-size:15px}.say.bad{color:var(--pink)}
+.ltrs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:360px;width:100%;margin:auto;margin-block:0}
+.ltr{width:calc((100% - 24px)/4);max-width:78px;height:54px;border-radius:27px;background:var(--soft);font-size:27px;font-weight:700;box-shadow:0 3px 0 var(--line)}
+.acts{display:grid;grid-template-columns:1fr 54px 1fr;gap:8px;max-width:420px;width:100%;margin:auto;margin-block:0}.acts .btn{min-height:46px;padding:0 10px;font-size:16px}.acts svg{width:22px;margin:auto}
+.shake{animation:sh .3s}@keyframes sh{25%{translate:-7px 0}75%{translate:7px 0}}
+@media(max-height:720px){.ltr{height:47px;font-size:24px}.pen{min-height:66px}.field .flock button{min-height:80px}.flock svg{width:min(88%,70px)}.type{height:40px;font-size:26px}.desk{gap:6px;padding-top:9px}}
+
+/* reveal */
+#show{min-height:100vh}.out{max-width:620px;margin:auto;padding:12px 14px 40px;display:grid;gap:12px}
+.reveal{display:grid;gap:4px}.rv{display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:66px;border-bottom:1px solid var(--line)}.rv:last-child{border:0}
+.rv svg{width:76px}.rv .fl{transition:fill .6s}.rv b{font-size:21px;display:block;line-height:1.1}.rv small{font-size:15px;color:var(--dim)}.rv i{font-style:normal;font-size:25px;font-weight:700;font-variant-numeric:tabular-nums}
+#star{margin-top:12px}#top h3{margin-bottom:8px}#top>p{margin-top:8px}
+.rv.wait small,.rv.wait i{visibility:hidden}.rv.now{animation:hop .35s ease-out}
+.tot{text-align:center}.tot strong{display:block;font-size:76px;line-height:1;font-weight:700}.tot h2{font-size:29px}
+pre{font:inherit;font-size:19px;background:var(--soft);border-radius:14px;padding:14px;margin:12px 0 0;white-space:pre-wrap;-webkit-user-select:text;user-select:text}.meter{height:18px;border-radius:9px;background:var(--soft);margin-top:14px;overflow:hidden}.meter i{display:block;height:100%;background:var(--pink);border-radius:9px}
+.missed{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.missed span{background:#16181d;color:#fff;border-radius:16px;padding:5px 13px}
+.duel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px;margin-top:10px}.duel b{font-size:19px;border-bottom:2px solid var(--line);padding-bottom:4px}.duel span{display:flex;justify-content:space-between;gap:6px}.duel .same{opacity:.55;text-decoration:line-through}
+dialog{border:0;border-radius:26px;padding:22px;background:var(--card);color:var(--ink);width:min(450px,calc(100vw - 24px));max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto}dialog::backdrop{background:#0a1a10b8}dialog h2{font-size:28px}dialog p{margin-top:8px}
+dialog .btns{display:grid;gap:9px;margin:16px -22px -22px;padding:10px 22px 22px;position:sticky;bottom:-22px;background:var(--card)}dialog input{width:100%;min-height:50px;border-radius:14px;border:2px solid var(--line);background:var(--soft);padding:0 14px;font-size:16px;margin-top:6px}dialog label{display:block;margin-top:14px;font-weight:600}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.app body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.app input{-webkit-user-select:text;user-select:text}
+</style></head><body>
+<main id="home">
+ <div class="poster"><div class="orb"></div><h1>Black Sheep</h1><p>Find the rarest words you can.</p><div class="hills" id="hills"></div></div>
+ <div class="wrap">
+  <section class="card"><h2 id="hT"></h2><p id="hS"></p><div class="week" id="week"></div><button class="btn go" id="go"></button></section>
+  <section class="card"><h3>The rarer, the blacker</h3><div class="wool" id="wool"></div><p style="margin-top:12px;font-size:15px">Rarity comes from wordfreq, a published list that counts words in books, news, subtitles and the web. Endings like -ed, -ing and -er count with their root, so "cared" is as common as "care".</p></section>
+  <section class="card"><h3>Friends</h3><p id="fNote"></p><div id="friends"></div><button class="btn alt" id="addF">Enter a challenge</button></section>
+  <section class="card"><h3>More letters</h3><p>Practice rounds don't touch your streak.</p><button class="btn alt" id="extra">Practice round</button><button class="btn alt" id="how">How to play</button></section>
+ </div>
+</main>
+<main id="play" hidden>
+ <header class="bar"><button class="ico" id="back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="pT"></h2><span id="clock" role="timer" aria-label="Time left"></span><button class="btn go" id="send" style="min-height:42px;font-size:16px">Send flock</button></header>
+ <div class="field"><div class="flock" id="flock"></div><div class="tip" id="tip"></div></div>
+ <div class="desk"><div class="count"><span id="found"></span><span id="open"></span></div><div class="pen" id="pen"></div>
+  <div class="type" id="type" aria-live="polite"></div><div class="say" id="say" role="status"></div><div class="ltrs" id="ltrs"></div>
+  <div class="acts"><button class="btn alt" id="del">Delete</button><button class="btn alt" id="mix" aria-label="Shuffle letters"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3"/></svg></button><button class="btn" id="enter">Add word</button></div></div>
+</main>
+<main id="show" hidden><header class="bar"><button class="ico" id="back2" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="rT"></h2></header><div class="out" id="out"></div></main>
+<dialog id="dlg" aria-label="Message"></dialog>
+<script src="puzzles.js"></script><script src="game.js"></script>
+</body></html>

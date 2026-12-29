@@ -1,0 +1,4 @@
+Word frequencies are derived from wordfreq by Robyn Speer (https://github.com/rspeer/wordfreq).
+wordfreq's data is available under the Creative Commons Attribution-ShareAlike 4.0 licence:
+https://creativecommons.org/licenses/by-sa/4.0/
+The figures were rounded, and -ed and -ing forms and spelling variants were grouped with their base word.
