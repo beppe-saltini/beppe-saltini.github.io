@@ -1,0 +1,5 @@
+The names the game recognises (n in puzzles.js) come from:
+- GeoNames (https://www.geonames.org), place names, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Filtered and simplified to plain letters.
+- SCOWL / English Speller Database (https://github.com/en-wl/wordlist). See words-LICENSE.txt.
+- US Census Bureau name lists, public domain, through the Python package names (MIT).
+- popular-names-by-country-dataset (https://github.com/sigpwned/popular-names-by-country-dataset), CC0.

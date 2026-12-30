@@ -1,5 +1,5 @@
 {
-const $ = id => document.getElementById(id), KEY = 'blacksheep.v1', DAILY = 20, LIMIT = 90, BET = 300; // LIMIT: seconds to play one set. BET: points for a bet that comes off. 20 daily sets, then 10 for practice
+const $ = id => document.getElementById(id), KEY = 'blacksheep.v1', DAILY = 20, LIMIT = 90, BET = 300, FINE = 3; // LIMIT: seconds to play one set. BET: points for a bet that comes off. FINE: points off for each invented word. 20 daily sets, then 10 for practice
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const dayNo = (d = new Date()) => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) - 20813; // 27 Dec 2026 is day 1
 // Tiers match build.py: how often the word is used, on a scale where 300 is once in a million words and 100 more is ten times as often.
@@ -14,7 +14,7 @@ function sheep(t = TIERS[3], bet) {
 }
 
 /* ---------- saved ----------
-   days: { n: {f: five words, b: bet word, s: score} }, game: {n, pen, flock, bet, end: when the clock runs out}, duels: { n: [{name, f, b}] }, tally: { name: {w,l,d,last} } */
+   days: { n: {f: five words, b: bet word, x: how many invented words, s: score} }, game: {n, pen, flock, bet, bad: invented words tried, end: when the clock runs out}, duels: { n: [{name, f, b, x}] }, tally: { name: {w,l,d,last} } */
 let save = { v: 1, name: '', days: {}, streak: 0, last: 0, extra: 0, seen: false, game: null, duels: {}, tally: {} };
 // In the iPhone and iPad app: native share sheet, taps you can feel, and a second copy of the save. In a browser all of this is absent.
 const app = window.webkit?.messageHandlers?.sheep, tell = (kind, value = '') => app?.postMessage({ kind, value });
@@ -34,7 +34,8 @@ function best(p) {
   const f = Object.values(b).sort((x, y) => y.s - x.s || y.k - x.k || y.u - x.u).slice(0, 5), star = f.filter(x => tier(p.w[x.w]) === TIERS[0]).sort((x, y) => x.u - y.u)[0]?.w || '';
   return { f: f.map(x => x.w), b: star, s: f.reduce((t, x) => t + worth(p, x.w, x.w === star), 0) };
 }
-const total = (p, r, skip = []) => r.f.reduce((s, w) => s + (skip.includes(w) ? 0 : worth(p, w, w === r.b)), 0);
+// A flock's score, less the fine for invented words. It never goes below 0.
+const fine = r => FINE * (r.x || 0), total = (p, r, skip = []) => Math.max(0, r.f.reduce((s, w) => s + (skip.includes(w) ? 0 : worth(p, w, w === r.b)), 0) - fine(r));
 
 /* ---------- home ---------- */
 function home() {
@@ -70,29 +71,35 @@ function timeUp() {
 /* ---------- picking ---------- */
 function begin(n) {
   if (typeof save.game?.n === 'number' && save.game.n !== n) bank(); // yesterday's flock, left open past midnight, still counts
-  P = setOf(n); if (save.game?.n !== n) save.game = { n, pen: [], flock: [], bet: '' }; G = save.game; G.end ||= Date.now() + LIMIT * 1000; typed = ''; order = P.l; popped = ''; store(); view('play');
+  P = setOf(n); if (save.game?.n !== n) save.game = { n, pen: [], flock: [], bet: '', bad: [] }; G = save.game; G.bad ||= []; G.end ||= Date.now() + LIMIT * 1000; typed = ''; order = P.l; popped = ''; store(); view('play');
   $('pT').textContent = typeof n === 'number' ? `Flock ${n}` : 'Practice'; say('Letters can be used more than once.'); draw(); run();
 }
 // First letters no sheep has yet, the ones with the most words to find first.
 const openStarts = () => { const n = {}; for (const w in P.w) n[w[0]] = (n[w[0]] || 0) + 1; return Object.keys(n).filter(c => !G.flock.some(w => w[0] === c)).sort((a, b) => n[b] - n[a] || (a < b ? -1 : 1)); };
 const say = (s, bad) => { $('say').textContent = s; $('say').className = 'say' + (bad ? ' bad' : ''); if (bad) { tell('buzz', 'bad'); const t = $('type'); t.classList.remove('shake'); void t.offsetWidth; t.classList.add('shake'); } };
+// The letter buttons are made once and then only relabelled, so a redraw never takes one away from under a finger.
+function letters() { const box = $('ltrs'); while (box.children.length < order.length) box.insertAdjacentHTML('beforeend', '<button class="ltr"></button>'); while (box.children.length > order.length) box.lastChild.remove(); [...order].forEach((c, i) => { const b = box.children[i]; if (b.dataset.c !== c) b.dataset.c = b.textContent = c; }); }
 function draw() {
-  $('type').textContent = typed; $('ltrs').innerHTML = [...order].map(c => `<button class="ltr" data-c="${c}">${c}</button>`).join('');
+  $('type').textContent = typed; letters();
   const open = openStarts(), gaps = 5 - G.flock.length;
   $('flock').innerHTML = [0, 1, 2, 3, 4].map(i => { const w = G.flock[i]; return w ? `<button class="${w.length > 7 ? 'long' : ''}${w === popped ? ' pop' : ''}" data-w="${w}" aria-label="${w}${w === G.bet ? ', your bet' : ', tap to bet on it'}">${sheep(TIERS[3], w === G.bet)}<span>${w}</span></button>` : `<button class="none" data-try="${open[i - G.flock.length] || ''}" aria-label="Empty place, try a word starting with ${open[i - G.flock.length] || ''}">${sheep()}<span>${(open[i - G.flock.length] || '').toUpperCase()}…</span></button>`; }).join('');
   $('tip').textContent = !G.flock.length ? 'Your five best words go here.' : G.bet ? `Betting on ${G.bet}: ${BET} or nothing. Tap to undo.` : `Optional: tap a sheep to bet it's black, for ${BET}.`;
-  $('found').textContent = `${pl(G.pen.length, 'word')} found`;
+  $('found').textContent = `${pl(G.pen.length, 'word')} found${G.bad.length ? `, −${FINE * G.bad.length}` : ''}`;
   $('open').innerHTML = gaps ? `Unused first letters: <b>${open.join('').toUpperCase()}</b>` : 'All five places filled';
-  $('pen').innerHTML = G.pen.length ? [...G.pen].reverse().map(w => `<button data-w="${w}" class="${all7(w) ? 'gold' : ''}" aria-pressed="${G.flock.includes(w)}">${w}</button>`).join('') : '<p>Find as many words as you like, four letters or more. Then send out the five rarest, before time runs out.</p>';
+  $('pen').innerHTML = G.pen.length ? [...new Set(G.pen.map(w => w[0]))].sort().map(c => `<div class="row" role="group" aria-label="Starting with ${c.toUpperCase()}"><b aria-hidden="true">${c.toUpperCase()}</b><div>${G.pen.filter(w => w[0] === c).reverse().map(w => `<button data-w="${w}" class="${all7(w) ? 'gold' : ''}" aria-pressed="${G.flock.includes(w)}">${w}</button>`).join('')}</div></div>`).join('') : '<p>Find as many words as you like, four letters or more. Then send out the five rarest, before time runs out.</p>';
   $('send').disabled = G.flock.length < 5; popped = '';
 }
+// Rows stay in alphabetical order, so a new word can land in one that is scrolled out of sight.
+function showWord(w) { const pen = $('pen'), a = pen.getBoundingClientRect(), b = pen.querySelector(`[data-w="${w}"]`).getBoundingClientRect(); if (b.top < a.top) pen.scrollTop -= a.top - b.top + 2; else if (b.bottom > a.bottom) pen.scrollTop += b.bottom - a.bottom + 2; }
 function key(c) { if (typed.length < 14) { typed += c; $('type').textContent = typed; } }
 function add() {
   const w = typed.toLowerCase(); if (!w) return; typed = '';
   const out = s => { draw(); say(s, true); };
-  if (w.length < 4) return out('Four letters or more.'); if (G.pen.includes(w)) return out(`You already have ${w}.`); if (!(w in P.w) || !Object.hasOwn(P.w, w)) return out(`${w} isn't in our word list.`);
+  if (w.length < 4) return out('Four letters or more.'); if (G.pen.includes(w)) return out(`You already have ${w}.`); if (G.bad.includes(w)) return out(`You already tried ${w}. It isn't a word we know.`);
+  if (!Object.hasOwn(P.w, w) && (P.n || '').split(' ').includes(w)) return out(`${cap(w)} is a name, so it doesn't count. No points off.`);
+  if (!Object.hasOwn(P.w, w)) { G.bad.push(w); store(); return out(`${w} isn't in our word list: ${FINE} points off.`); }
   G.pen.push(w); const free = G.flock.length < 5 && !G.flock.some(x => x[0] === w[0]); if (free) { G.flock.push(w); popped = w; } tell('buzz', 'add');
-  store(); draw(); say(all7(w) ? `All seven letters! ${w} earns 50 extra if you send it.` : free ? '' : 'Saved. Tap it to swap it in.');
+  store(); draw(); showWord(w); say(all7(w) ? `All seven letters! ${w} earns 50 extra if you send it.` : free ? '' : 'Saved. Tap it to swap it in.');
 }
 $('pen').onclick = e => { const w = e.target.dataset.w; if (!w) return; const i = G.flock.indexOf(w), same = G.flock.findIndex(x => x[0] === w[0]);
   if (i >= 0) { G.flock.splice(i, 1); if (G.bet === w) G.bet = ''; say(''); }
@@ -100,15 +107,26 @@ $('pen').onclick = e => { const w = e.target.dataset.w; if (!w) return; const i 
   else if (G.flock.length < 5) { G.flock.push(w); popped = w; say(''); } else return say('Your flock is full. Tap a dark word to take it out first.', true);
   store(); draw(); };
 $('flock').onclick = e => { const t = e.target.closest('[data-try]')?.dataset.try; if (t) { typed = t.toUpperCase(); $('type').textContent = typed; return say(`Find a word starting with ${typed}.`); } const w = e.target.closest('[data-w]')?.dataset.w; if (!w) return; G.bet = G.bet === w ? '' : w; store(); draw(); };
-$('ltrs').onclick = e => { const c = e.target.dataset.c; if (c) key(c); };
-$('del').onclick = () => { typed = typed.slice(0, -1); $('type').textContent = typed; }; $('enter').onclick = add;
-$('mix').onclick = () => { const a = [...order]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } order = a.join(''); draw(); };
+/* The keypad acts when a finger lands, not on "click": a browser drops the click if the finger slides or two taps overlap.
+   VoiceOver, Switch Control and the keyboard send a click with no touch before it, so those still count; the click that follows a touch is ignored. */
+const held = new Map(); let lifted = -1e4;
+function pad(box, act) {
+  const hit = e => { const on = e.target.closest('button'); if (on || box !== $('ltrs')) return on; // between two letters, the nearest one within 12px counts
+    let near = null, d = 12; for (const b of box.children) { const r = b.getBoundingClientRect(), x = Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom)); if (x < d) { d = x; near = b; } } return near; };
+  box.addEventListener('pointerdown', e => { const b = e.button ? null : hit(e); if (!b) return; held.set(e.pointerId, b); b.classList.add('down'); act(b); });
+  box.addEventListener('click', e => { const b = e.target.closest('button'); if (b && (!e.detail || (!held.size && e.timeStamp - lifted > 700))) act(b); });
+}
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { const b = held.get(e.pointerId); if (!b) return; held.delete(e.pointerId); lifted = e.timeStamp; if (![...held.values()].includes(b)) b.classList.remove('down'); });
+pad($('ltrs'), b => key(b.dataset.c));
+pad(document.querySelector('.acts'), b => ({ del: rub, enter: add, mix: shuffle })[b.id]());
+function rub() { typed = typed.slice(0, -1); $('type').textContent = typed; }
+function shuffle() { const a = [...order]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } order = a.join(''); draw(); }
 addEventListener('keydown', e => { if ($('play').hidden || $('dlg').open || e.metaKey || e.ctrlKey || e.altKey) return; const c = e.key.toUpperCase();
-  if (/^[A-Z]$/.test(c)) P.l.includes(c) ? key(c) : say(`${c} isn't one of today's letters.`, true); else if (e.key === 'Backspace') $('del').click(); else if (e.key === 'Enter' && (typed || e.target === document.body)) { e.preventDefault(); add(); } else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); $('mix').click(); } });
+  if (/^[A-Z]$/.test(c)) P.l.includes(c) ? key(c) : say(`${c} isn't one of today's letters.`, true); else if (e.key === 'Backspace') rub(); else if (e.key === 'Enter' && (typed || e.target === document.body)) { e.preventDefault(); add(); } else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); shuffle(); } });
 $('send').onclick = () => { sheet(`<h2>Send these five?</h2><p>${G.flock.map(esc).join(', ')}.</p><p>${G.bet ? `Your bet is on <b>${esc(G.bet)}</b>.` : 'No bet, so every word scores its normal points.'}${typeof G.n === 'number' ? " You can't change them afterwards." : ''}</p><div class="btns"><button class="btn go" id="yes">Send them out</button><button class="btn alt" data-x>Keep looking</button></div>`); $('yes').onclick = () => { close(); finish(); }; };
 // Scores and saves the game being played. A day with no words sent is kept, but doesn't feed the streak.
 function bank() {
-  const { n, flock, bet } = save.game, r = { f: flock.slice(), b: bet }; r.s = total(setOf(n), r); save.game = null; clearInterval(beat);
+  const { n, flock, bet, bad = [] } = save.game, r = { f: flock.slice(), b: bet, x: bad.length }; r.s = total(setOf(n), r); save.game = null; clearInterval(beat);
   if (typeof n === 'number') { save.days[n] = r; if (r.f.length && save.last < n) { save.streak = save.last === n - 1 ? save.streak + 1 : 1; save.last = n; } (save.duels[n] || []).forEach(d => settle(n, d)); } else save.extra++;
   store(); return r;
 }
@@ -119,12 +137,12 @@ const title = q => q >= .8 ? 'Blackest of the black' : q >= .6 ? 'Proper black s
 const about = (p, w) => { const c = p.w[w]; return `${Array.isArray(c) ? `With ${c[1]}, ${once(c)}` : cap(once(c))}${all7(w) ? ', all seven letters' : ''}`; };
 function reveal(n, r, fast, late) {
   const p = setOf(n), day = typeof n === 'number', ws = r.f.slice().sort((a, b) => (a === r.b) - (b === r.b) || use(p.w[b]) - use(p.w[a])); view('show'); $('rT').textContent = day ? `Flock ${n}` : 'Practice';
-  $('out').innerHTML = `${late ? `<section class="card late"><h3>Time's up</h3><p>${ws.length ? `Your ${ws.length === 1 ? 'one sheep' : `${ws.length} sheep`} went out as they were.`.replace('one sheep went out as they were', 'one sheep went out as it was') : 'No sheep went out this time.'}</p></section>` : ''}<section class="card reveal"${ws.length ? '' : ' hidden'}>${ws.map(w => `<div class="rv wait">${sheep(TIERS[3], w === r.b)}<div><b>${w}</b><small></small></div><i></i></div>`).join('')}</section><section class="card tot"><strong id="sum">0</strong><div id="rest" hidden></div></section><div id="more" class="out" style="padding:0" hidden></div>`;
+  $('out').innerHTML = `${late ? `<section class="card late"><h3>Time's up</h3><p>${ws.length ? `Your ${ws.length === 1 ? 'one sheep' : `${ws.length} sheep`} went out as they were.`.replace('one sheep went out as they were', 'one sheep went out as it was') : 'No sheep went out this time.'}</p></section>` : ''}<section class="card reveal"${ws.length ? '' : ' hidden'}>${ws.map(w => `<div class="rv wait">${sheep(TIERS[3], w === r.b)}<div><b>${w}</b><small></small></div><i></i></div>`).join('')}${r.x ? `<div class="rv wait" id="fine"><span></span><div><b>${pl(r.x, 'invented word')}</b><small>${FINE} points off for each</small></div><i>−${fine(r)}</i></div>` : ''}</section><section class="card tot"><strong id="sum">0</strong><div id="rest" hidden></div></section><div id="more" class="out" style="padding:0" hidden></div>`;
   let i = 0, sum = 0; const still = fast || matchMedia('(prefers-reduced-motion:reduce)').matches;
   const step = () => { const w = ws[i], c = p.w[w], t = tier(c), pts = worth(p, w, w === r.b), el = $('out').querySelectorAll('.rv')[i];
     el.firstElementChild.outerHTML = sheep(t, w === r.b); el.querySelector('small').textContent = `${about(p, w)}${w === r.b ? (t === TIERS[0] ? '. Bet won!' : `. Bet lost: it isn't black, so 0 instead of ${worth(p, w)}`) : ''}`; el.querySelector('i').textContent = `+${pts}`; el.classList.remove('wait'); if (!still) { el.classList.add('now'); tell('buzz', t === TIERS[0] ? 'black' : 'sheep'); }
     sum += pts; $('sum').textContent = sum; if (++i < ws.length) still ? step() : timer = setTimeout(step, i === ws.length - 1 ? 1500 : 950); else still ? done() : timer = setTimeout(done, 700); };
-  const done = () => { const top = best(p), q = r.s / top.s;
+  const done = () => { $('fine')?.classList.remove('wait'); $('sum').textContent = r.s; const top = best(p), q = r.s / top.s;
     $('rest').innerHTML = `<h2>${ws.length ? title(q) : 'Nobody left the barn'}</h2><p>The best possible flock scores ${top.s}${day ? `. ${save.streak} day streak.` : '.'}</p><div class="meter" aria-hidden="true"><i style="width:${q * 100}%"></i></div>${top.b ? `<p id="star">${day ? "Today's" : 'The'} black sheep was <b>${top.b}</b>${r.f.includes(top.b) ? ', and you found it' : ''}.</p>` : ''}`; $('rest').hidden = false;
     const rare = p.m.filter(w => !r.f.includes(w) && !top.f.includes(w)).sort((a, b) => all7(b) - all7(a)).slice(0, 8);
     $('more').innerHTML = `${day ? (save.duels[n] || []).map(d => duel(p, r, d)).join('') : ''}<div style="display:grid;gap:9px">${day ? `${ws.length ? '<button class="btn go" id="brag">Share my score</button><button class="btn" id="dare">Challenge a friend</button>' : ''}<button class="btn alt" id="again">Practice round</button>` : '<button class="btn go" id="again">Another round</button>'}</div>
@@ -150,17 +168,17 @@ async function brag(n, r) {
 /* ---------- friends ---------- */
 function faceoff(p, r, d) { const same = r.f.filter(w => d.f.includes(w)); return { same, me: total(p, r, same), them: total(p, d, same) }; }
 function duel(p, r, d) { const o = faceoff(p, r, d), col = x => x.f.map(w => `<span class="${o.same.includes(w) ? 'same' : ''}">${w}<em style="font-style:normal">${o.same.includes(w) ? 0 : worth(p, w, w === x.b)}</em></span>`);
-  const a = col(r), b = col(d); return `<section class="card"><h3>${o.me > o.them ? `You beat ${esc(d.name)}` : o.me < o.them ? `${esc(d.name)} beat you` : `You and ${esc(d.name)} tied`}</h3><div class="duel"><b>You ${o.me}</b><b>${esc(d.name)} ${o.them}</b>${[0, 1, 2, 3, 4].filter(i => a[i] || b[i]).map(i => (a[i] || '<span></span>') + (b[i] || '<span></span>')).join('')}</div>${o.same.length ? '<p>Words you both picked score nothing.</p>' : ''}</section>`; }
+  const a = col(r), b = col(d); return `<section class="card"><h3>${o.me > o.them ? `You beat ${esc(d.name)}` : o.me < o.them ? `${esc(d.name)} beat you` : `You and ${esc(d.name)} tied`}</h3><div class="duel"><b>You ${o.me}</b><b>${esc(d.name)} ${o.them}</b>${[0, 1, 2, 3, 4].filter(i => a[i] || b[i]).map(i => (a[i] || '<span></span>') + (b[i] || '<span></span>')).join('')}${r.x || d.x ? [r, d].map(x => `<span>${x.x ? `${pl(x.x, 'invented word')}<em style="font-style:normal">−${fine(x)}</em>` : ''}</span>`).join('') : ''}</div>${o.same.length ? '<p>Words you both picked score nothing.</p>' : ''}</section>`; }
 function settle(n, d) { const t = save.tally[d.name] ||= { w: 0, l: 0, last: 0 }; if (t.last >= n || !save.days[n]) return; const o = faceoff(setOf(n), save.days[n], d); if (o.me > o.them) t.w++; if (o.me < o.them) t.l++; t.last = n; }
 // A challenge travels as a link. The words sit after the #, which browsers never send to the server. The page there passes them to the app or plays in the browser.
 const LINK = 'https://beppe-saltini.github.io/sheep/#';
 const encode = o => 'SHEEP-' + btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
-function decode(s) { try { const [v, n, name, f, b] = JSON.parse(decodeURIComponent(escape(atob(s.match(/SHEEP-([\w+/-]+)/)[1].replace(/-/g, '+').replace(/_/g, '/'))))); if (v !== 1 || !Number.isInteger(n) || n < 1 || typeof name !== 'string' || !name.trim() || !Array.isArray(f) || f.length < 1 || f.length > 5) return null;
-  const p = setOf(n); if (!f.every(w => typeof w === 'string' && Object.hasOwn(p.w, w)) || new Set(f.map(w => w[0])).size !== f.length || (b && !f.includes(b))) return null; return { n, name: name.trim().slice(0, 14), f, b: b || '' }; } catch (e) { return null; } }
+function decode(s) { try { const [v, n, name, f, b, x = 0] = JSON.parse(decodeURIComponent(escape(atob(s.match(/SHEEP-([\w+/-]+)/)[1].replace(/-/g, '+').replace(/_/g, '/'))))); if (v !== 1 || !Number.isInteger(n) || n < 1 || typeof name !== 'string' || !name.trim() || !Array.isArray(f) || f.length < 1 || f.length > 5) return null;
+  const p = setOf(n); if (!f.every(w => typeof w === 'string' && Object.hasOwn(p.w, w)) || new Set(f.map(w => w[0])).size !== f.length || (b && !f.includes(b)) || !Number.isInteger(x) || x < 0) return null; return { n, name: name.trim().slice(0, 14), f, b: b || '', x }; } catch (e) { return null; } }
 function dare(n, r) {
   sheet(`<h2>Challenge a friend</h2><p>Your words stay hidden until they've sent their own flock.</p><label for="nm">Your name</label><input id="nm" maxlength="14" autocomplete="nickname" value="${esc(save.name)}"><div class="btns"><button class="btn go" id="copy">Send my challenge</button><button class="btn alt" data-x>Done</button></div><p id="ok" role="status"></p><input id="raw" aria-label="Challenge text" readonly hidden>`);
   $('copy').onclick = async () => { const name = $('nm').value.trim(); if (!name) { $('ok').textContent = 'Add your name first, so they know who sent it.'; return $('nm').focus(); } save.name = name; store();
-    const k = r.f.map(w => tier(setOf(n).w[w])).filter(t => t === TIERS[0]).length, text = `Black Sheep ${n}: I scored ${r.s} with ${k ? pl(k, 'black sheep').replace('sheeps', 'sheep') : 'no black sheep'}. Think you're odder than me?\n${LINK}${encode([1, n, name, r.f, r.b])}`;
+    const k = r.f.map(w => tier(setOf(n).w[w])).filter(t => t === TIERS[0]).length, text = `Black Sheep ${n}: I scored ${r.s} with ${k ? pl(k, 'black sheep').replace('sheeps', 'sheep') : 'no black sheep'}. Think you're odder than me?\n${LINK}${encode([1, n, name, r.f, r.b, r.x || 0])}`;
     if (app) return tell('share', text);
     if (navigator.share) try { return await navigator.share({ text }); } catch (e) { if (e.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(text); $('ok').textContent = 'Copied. Paste it into WhatsApp or any chat.'; } catch (e) { $('raw').hidden = false; $('raw').value = text; $('raw').select(); $('ok').textContent = 'Copy the text in the box and send it.'; } };
@@ -171,7 +189,7 @@ function take(s) {
   if (d.n !== n) return { err: `That challenge is for Flock ${d.n} and today is Flock ${n}. Ask for a fresh one.` };
   if (mine && d.name === save.name && d.b === mine.b && d.f.join() === mine.f.join()) return { err: "That's your own challenge. Send it to a friend." };
   const l = save.duels[n] ||= []; if (l.some(x => x.name === d.name)) return { d, again: true };
-  l.push({ name: d.name, f: d.f, b: d.b }); for (const k in save.duels) if (k < n - 7) delete save.duels[k]; settle(n, d); store(); return { d };
+  l.push({ name: d.name, f: d.f, b: d.b, x: d.x }); for (const k in save.duels) if (k < n - 7) delete save.duels[k]; settle(n, d); store(); return { d };
 }
 // A tapped link. The app calls this with the link it was opened by; in a browser it comes from the address.
 window.openChallenge = s => {
@@ -194,7 +212,7 @@ function sheet(h, then) { after = then || null; $('dlg').innerHTML = h; if (!$('
 $('dlg').addEventListener('close', () => { const f = after; after = null; f?.(); });
 $('dlg').addEventListener('click', e => { if (e.target === $('dlg') || e.target.dataset.x !== undefined) close(); });
 const wool = () => TIERS.map((t, i) => `<div>${sheep(t)}<span>${['Rarer than once in 5 million words', 'Once in 2 to 5 million', 'Once in 500,000 to 2 million', 'More common than that'][i]}</span><b>${t.pts}</b></div>`).join('');
-function how(then) { sheet(`<h2>How to play</h2><p>You have <b>90 seconds</b> to make words from the seven letters, the same seven for everyone today. When time runs out, your flock goes as it is. Closing the game doesn't stop the clock.</p><p>Send out <b>five words</b>, each starting with a different letter. The rarer the word is in everyday English, the more it scores.</p><div class="wool">${wool()}</div><p><b>Betting is optional.</b> Tap one of your sheep to bet it's black. If you're right it scores ${BET} instead of 100. If not, it scores 0.</p><p>A word that uses all seven letters earns 50 extra. Almost any dictionary word counts.</p><div class="btns"><button class="btn go" data-x>${then ? 'Start' : 'Got it'}</button></div>`, () => { save.seen = true; store(); then?.(); }); }
+function how(then) { sheet(`<h2>How to play</h2><p>You have <b>90 seconds</b> to make words from the seven letters, the same seven for everyone today. When time runs out, your flock goes as it is. Closing the game doesn't stop the clock.</p><p>Send out <b>five words</b>, each starting with a different letter. The rarer the word is in everyday English, the more it scores.</p><div class="wool">${wool()}</div><p><b>Betting is optional.</b> Tap one of your sheep to bet it's black. If you're right it scores ${BET} instead of 100. If not, it scores 0.</p><p>A word that uses all seven letters earns 50 extra. Almost any dictionary word counts, but each invented word takes <b>${FINE} points</b> off your score. Names don't count, but cost nothing.</p><div class="btns"><button class="btn go" data-x>${then ? 'Start' : 'Got it'}</button></div>`, () => { save.seen = true; store(); then?.(); }); }
 function start(kept) {
   let old = kept?.v ? kept : null; if (!old) try { old = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!old) try { old = JSON.parse(window.sheepSave); } catch (e) {} if (old?.v === 1) save = { ...save, ...old };
   for (const n in save.days) { const r = save.days[n], p = setOf(+n); if (r.f.every(w => Object.hasOwn(p.w, w))) r.s = total(p, r); } // scores kept in step with the word list
