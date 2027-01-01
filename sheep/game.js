@@ -52,7 +52,8 @@ $('go').onclick = () => { const n = dayNo(); if (save.days[n]) return reveal(n, 
 $('extra').onclick = () => begin('x' + save.extra); $('how').onclick = () => how(); $('back').onclick = $('back2').onclick = home;
 
 /* ---------- the clock ----------
-   It runs on the time of day, so leaving or closing the game doesn't stop it. When it runs out the flock goes as it is. */
+   It runs on the time of day, so leaving or closing the game doesn't stop it. When it runs out the flock is fixed: all that's left is the bet.
+   The game stays saved until the bet is answered, so closing the app then asks again. */
 const left = () => save.game?.end ? Math.min(LIMIT, Math.max(0, Math.ceil((save.game.end - Date.now()) / 1000))) : 0;
 const mmss = (s = left()) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 function tick() {
@@ -65,7 +66,8 @@ function run() { clearInterval(beat); beat = setInterval(tick, 250); tick(); }
 function timeUp() {
   clearInterval(beat); G = save.game; P = setOf(G.n); const w = typed.toLowerCase(); // a whole word still being typed counts
   if (w.length > 3 && Object.hasOwn(P.w, w) && !G.pen.includes(w)) { G.pen.push(w); if (G.flock.length < 5 && !G.flock.some(x => x[0] === w[0])) G.flock.push(w); }
-  typed = ''; after = null; if ($('dlg').open) close(); tell('buzz', 'black'); finish(true);
+  typed = ''; tell('buzz', 'black'); if (G.flock.length) { store(); view('play'); draw(); return ask(true); }
+  after = null; if ($('dlg').open) close(); finish(true);
 }
 
 /* ---------- picking ---------- */
@@ -123,7 +125,18 @@ function rub() { typed = typed.slice(0, -1); $('type').textContent = typed; }
 function shuffle() { const a = [...order]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } order = a.join(''); draw(); }
 addEventListener('keydown', e => { if ($('play').hidden || $('dlg').open || e.metaKey || e.ctrlKey || e.altKey) return; const c = e.key.toUpperCase();
   if (/^[A-Z]$/.test(c)) P.l.includes(c) ? key(c) : say(`${c} isn't one of today's letters.`, true); else if (e.key === 'Backspace') rub(); else if (e.key === 'Enter' && (typed || e.target === document.body)) { e.preventDefault(); add(); } else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); shuffle(); } });
-$('send').onclick = () => { sheet(`<h2>Send these five?</h2><p>${G.flock.map(esc).join(', ')}.</p><p>${G.bet ? `Your bet is on <b>${esc(G.bet)}</b>.` : 'No bet, so every word scores its normal points.'}${typeof G.n === 'number' ? " You can't change them afterwards." : ''}</p><div class="btns"><button class="btn go" id="yes">Send them out</button><button class="btn alt" data-x>Keep looking</button></div>`); $('yes').onclick = () => { close(); finish(); }; };
+$('send').onclick = () => ask();
+// The last step before a flock goes: bet on one of its sheep, or on none. It opens with nothing picked, so it never suggests a word; an earlier bet is only named below the list, and stands unless the player picks another. Once time is up (late) there is no way back to the letters.
+function ask(late) {
+  const day = typeof G.n === 'number', one = G.flock.length === 1; let picked = '';
+  sheet(`<h2>${late ? "Time's up" : 'Bet on a black sheep?'}</h2><p>${late ? 'You can still bet. ' : ''}${one ? "Tap your sheep if you think it's black." : 'Tap the one you think is black.'} If you're right it scores ${BET}. If not, it scores 0.</p><div class="picks" id="picks"></div><div class="btns"><p id="betOn" role="status"></p><button class="btn go" id="yes">Send ${one ? 'it' : 'them'} out</button>${late ? '' : '<button class="btn alt" data-x>Keep looking</button>'}</div>`, late && (() => finish()), late);
+  $('picks').innerHTML = G.flock.map(w => `<button data-w="${w}">${sheep()}<b>${w}</b><span aria-hidden="true"></span></button>`).join('');
+  const show = () => { for (const b of $('picks').children) { const on = b.dataset.w === picked; b.setAttribute('aria-pressed', on); b.firstElementChild.outerHTML = sheep(TIERS[3], on); b.lastElementChild.textContent = on ? 'Your bet' : 'Bet'; }
+    $('betOn').textContent = `${picked ? `Betting on ${picked}: ${BET} or nothing.` : G.bet ? `Your earlier bet on ${G.bet} still counts${one ? '' : ' unless you pick another'}.` : 'No bet, so normal points.'}${day && !late ? " You can't change anything after sending." : ''}`; };
+  $('picks').onclick = e => { const w = e.target.closest('button')?.dataset.w; if (!w) return; G.bet = picked = picked === w ? '' : w; store(); draw(); show(); };
+  $('yes').onclick = () => { after = null; close(); finish(); }; show();
+  if (late) { const all = [...$('picks').children, $('yes')]; for (const b of all) b.disabled = true; setTimeout(() => { for (const b of all) b.disabled = false; }, 700); } // a tap meant for a letter must not bet or send
+}
 // Scores and saves the game being played. A day with no words sent is kept, but doesn't feed the streak.
 function bank() {
   const { n, flock, bet, bad = [] } = save.game, r = { f: flock.slice(), b: bet, x: bad.length }; r.s = total(setOf(n), r); save.game = null; clearInterval(beat);
@@ -137,7 +150,7 @@ const title = q => q >= .8 ? 'Blackest of the black' : q >= .6 ? 'Proper black s
 const about = (p, w) => { const c = p.w[w]; return `${Array.isArray(c) ? `With ${c[1]}, ${once(c)}` : cap(once(c))}${all7(w) ? ', all seven letters' : ''}`; };
 function reveal(n, r, fast, late) {
   const p = setOf(n), day = typeof n === 'number', ws = r.f.slice().sort((a, b) => (a === r.b) - (b === r.b) || use(p.w[b]) - use(p.w[a])); view('show'); $('rT').textContent = day ? `Flock ${n}` : 'Practice';
-  $('out').innerHTML = `${late ? `<section class="card late"><h3>Time's up</h3><p>${ws.length ? `Your ${ws.length === 1 ? 'one sheep' : `${ws.length} sheep`} went out as they were.`.replace('one sheep went out as they were', 'one sheep went out as it was') : 'No sheep went out this time.'}</p></section>` : ''}<section class="card reveal"${ws.length ? '' : ' hidden'}>${ws.map(w => `<div class="rv wait">${sheep(TIERS[3], w === r.b)}<div><b>${w}</b><small></small></div><i></i></div>`).join('')}${r.x ? `<div class="rv wait" id="fine"><span></span><div><b>${pl(r.x, 'invented word')}</b><small>${FINE} points off for each</small></div><i>−${fine(r)}</i></div>` : ''}</section><section class="card tot"><strong id="sum">0</strong><div id="rest" hidden></div></section><div id="more" class="out" style="padding:0" hidden></div>`;
+  $('out').innerHTML = `${late ? `<section class="card late"><h3>Time's up</h3><p>No sheep went out this time.</p></section>` : ''}<section class="card reveal"${ws.length ? '' : ' hidden'}>${ws.map(w => `<div class="rv wait">${sheep(TIERS[3], w === r.b)}<div><b>${w}</b><small></small></div><i></i></div>`).join('')}${r.x ? `<div class="rv wait" id="fine"><span></span><div><b>${pl(r.x, 'invented word')}</b><small>${FINE} points off for each</small></div><i>−${fine(r)}</i></div>` : ''}</section><section class="card tot"><strong id="sum">0</strong><div id="rest" hidden></div></section><div id="more" class="out" style="padding:0" hidden></div>`;
   let i = 0, sum = 0; const still = fast || matchMedia('(prefers-reduced-motion:reduce)').matches;
   const step = () => { const w = ws[i], c = p.w[w], t = tier(c), pts = worth(p, w, w === r.b), el = $('out').querySelectorAll('.rv')[i];
     el.firstElementChild.outerHTML = sheep(t, w === r.b); el.querySelector('small').textContent = `${about(p, w)}${w === r.b ? (t === TIERS[0] ? '. Bet won!' : `. Bet lost: it isn't black, so 0 instead of ${worth(p, w)}`) : ''}`; el.querySelector('i').textContent = `+${pts}`; el.classList.remove('wait'); if (!still) { el.classList.add('now'); tell('buzz', t === TIERS[0] ? 'black' : 'sheep'); }
@@ -207,12 +220,14 @@ $('addF').onclick = () => {
 };
 
 /* ---------- sheets, start ---------- */
-let after = null; const close = () => $('dlg').close();
-function sheet(h, then) { after = then || null; $('dlg').innerHTML = h; if (!$('dlg').open) $('dlg').showModal(); $('dlg').scrollTop = 0; }
-$('dlg').addEventListener('close', () => { const f = after; after = null; f?.(); });
-$('dlg').addEventListener('click', e => { if (e.target === $('dlg') || e.target.dataset.x !== undefined) close(); });
+let after = null, locked = false; const close = () => $('dlg').close();
+// lock: only its own buttons close it.
+function sheet(h, then, lock) { after = then || null; locked = !!lock; $('dlg').innerHTML = h; if (!$('dlg').open) $('dlg').showModal(); $('dlg').scrollTop = 0; }
+$('dlg').addEventListener('cancel', e => { if (locked) e.preventDefault(); });
+$('dlg').addEventListener('close', () => { if ($('dlg').open) return; const f = after; after = null; f?.(); });
+$('dlg').addEventListener('click', e => { if ((e.target === $('dlg') && !locked) || e.target.dataset.x !== undefined) close(); });
 const wool = () => TIERS.map((t, i) => `<div>${sheep(t)}<span>${['Rarer than once in 5 million words', 'Once in 2 to 5 million', 'Once in 500,000 to 2 million', 'More common than that'][i]}</span><b>${t.pts}</b></div>`).join('');
-function how(then) { sheet(`<h2>How to play</h2><p>You have <b>90 seconds</b> to make words from the seven letters, the same seven for everyone today. When time runs out, your flock goes as it is. Closing the game doesn't stop the clock.</p><p>Send out <b>five words</b>, each starting with a different letter. The rarer the word is in everyday English, the more it scores.</p><div class="wool">${wool()}</div><p><b>Betting is optional.</b> Tap one of your sheep to bet it's black. If you're right it scores ${BET} instead of 100. If not, it scores 0.</p><p>A word that uses all seven letters earns 50 extra. Almost any dictionary word counts, but each invented word takes <b>${FINE} points</b> off your score. Names don't count, but cost nothing.</p><div class="btns"><button class="btn go" data-x>${then ? 'Start' : 'Got it'}</button></div>`, () => { save.seen = true; store(); then?.(); }); }
+function how(then) { sheet(`<h2>How to play</h2><p>You have <b>90 seconds</b> to make words from the seven letters, the same seven for everyone today. When time runs out, you can still place a bet, then your flock goes as it is. Closing the game doesn't stop the clock.</p><p>Send out <b>five words</b>, each starting with a different letter. The rarer the word is in everyday English, the more it scores.</p><div class="wool">${wool()}</div><p><b>Betting is optional.</b> Tap one of your sheep to bet it's black, while you play or when you're asked at the end. If you're right it scores ${BET} instead of 100. If not, it scores 0.</p><p>A word that uses all seven letters earns 50 extra. Almost any dictionary word counts, but each invented word takes <b>${FINE} points</b> off your score. Names don't count, but cost nothing.</p><div class="btns"><button class="btn go" data-x>${then ? 'Start' : 'Got it'}</button></div>`, () => { save.seen = true; store(); then?.(); }); }
 function start(kept) {
   let old = kept?.v ? kept : null; if (!old) try { old = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!old) try { old = JSON.parse(window.sheepSave); } catch (e) {} if (old?.v === 1) save = { ...save, ...old };
   for (const n in save.days) { const r = save.days[n], p = setOf(+n); if (r.f.every(w => Object.hasOwn(p.w, w))) r.s = total(p, r); } // scores kept in step with the word list
