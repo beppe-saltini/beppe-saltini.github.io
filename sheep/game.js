@@ -135,7 +135,9 @@ function ask(late) {
     $('betOn').textContent = `${picked ? `Betting on ${picked}: ${BET} or nothing.` : G.bet ? `Your earlier bet on ${G.bet} still counts${one ? '' : ' unless you pick another'}.` : 'No bet, so normal points.'}${day && !late ? " You can't change anything after sending." : ''}`; };
   $('picks').onclick = e => { const w = e.target.closest('button')?.dataset.w; if (!w) return; G.bet = picked = picked === w ? '' : w; store(); draw(); show(); };
   $('yes').onclick = () => { after = null; close(); finish(); }; show();
-  if (late) { const all = [...$('picks').children, $('yes')]; for (const b of all) b.disabled = true; setTimeout(() => { for (const b of all) b.disabled = false; }, 700); } // a tap meant for a letter must not bet or send
+  // Someone still tapping letters must not bet or send: on many phones these buttons land where the letters were. They wake up once the taps have stopped for a second, or after five.
+  if (late) { const all = [...$('picks').children, $('yes')], end = Date.now() + 5000; let quiet = 0; for (const b of all) b.disabled = true;
+    const wake = () => { $('dlg').removeEventListener('pointerdown', rest); for (const b of all) b.disabled = false; }, rest = () => { clearTimeout(quiet); quiet = setTimeout(wake, Math.max(0, Math.min(1000, end - Date.now()))); }; $('dlg').addEventListener('pointerdown', rest); rest(); }
 }
 // Scores and saves the game being played. A day with no words sent is kept, but doesn't feed the streak.
 function bank() {
